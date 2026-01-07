@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sinuca das Competências - AI Powered</title>
+    <style>
+        :root {
+            --color-background: #0a0a0a;
+            --color-primary: #00ffff;
+            --color-secondary: #ff0080;
+            --color-surface: rgba(255, 255, 255, 0.05);
+            --sidebar-width: 400px;
+            --font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--color-background);
+            color: white;
+            font-family: var(--font-family);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Telas */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #000000 100%);
+            transition: opacity 0.5s ease;
+            z-index: 10;
+        }
+
+        .screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Start Screen */
+        .game-title {
+            font-size: 3rem;
+            text-transform: uppercase;
+            color: var(--color-primary);
+            text-shadow: 0 0 20px var(--color-primary), 0 0 40px var(--color-primary);
+            margin-bottom: 1rem;
+            text-align: center;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; text-shadow: 0 0 20px var(--color-primary); }
+            50% { opacity: 0.8; text-shadow: 0 0 30px var(--color-primary), 0 0 60px var(--color-primary); }
+        }
+
+        /* Ajuste para 10 itens */
+        .skills-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 1rem;
+            width: 90%;
+            max-width: 1200px;
+            max-height: 60vh;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        
+        /* Scrollbar customizada para o grid */
+        .skills-grid::-webkit-scrollbar { width: 8px; }
+        .skills-grid::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 4px; }
+        .skills-grid::-webkit-scrollbar-thumb { background: var(--color-primary); border-radius: 4px; }
+
+        .skill-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid var(--color-primary);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 200px;
+            height: 140px;
+            text-align: center;
+        }
+
+        .skill-btn span {
+            font-size: 0.9rem;
+            margin-top: 8px;
+            line-height: 1.2;
+        }
+
+        .skill-btn:hover {
+            background: var(--color-primary);
+            color: black;
+            transform: translateY(-5px);
+            box-shadow: 0 0 20px var(--color-primary);
+        }
+
+        .skill-icon {
+            font-size: 2rem;
+            margin-bottom: 5px;
+        }
+
+        /* Loading Overlay */
+        .loading-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .loading-overlay.active { opacity: 1; pointer-events: all; }
+        .loading-spinner {
+            width: 50px; height: 50px;
+            border: 5px solid var(--color-primary);
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* --- GAME LAYOUT (SIDE-BY-SIDE) --- */
+        .game-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            background: #0f0f13;
+        }
+
+        /* Left Side: Table */
+        .table-area {
+            flex: 1; /* Takes remaining space */
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #050505 100%);
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* Right Side: Quiz Sidebar */
+        .sidebar-area {
+            width: var(--sidebar-width);
+            background: rgba(15, 15, 25, 0.98);
+            border-left: 1px solid rgba(0, 255, 255, 0.2);
+            display: flex;
+            flex-direction: column;
+            padding: 0; 
+            z-index: 20;
+            position: relative;
+            box-shadow: -10px 0 50px rgba(0, 0, 0, 0.8);
+            overflow: hidden; 
+        }
+
+        .game-ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none; 
+            z-index: 5;
+        }
+
+        .stat-box {
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid var(--color-primary);
+            padding: 10px 20px;
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+            text-align: center;
+        }
+
+        .stat-label { font-size: 0.8rem; color: #aaa; }
+        .stat-value { font-size: 1.5rem; font-weight: bold; color: var(--color-primary); }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 10px 25px;
+            border-radius: 30px;
+            color: #ccc;
+            font-size: 0.9rem;
+            pointer-events: none;
+        }
+
+        /* Quiz Panel Styles */
+        .quiz-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+            padding: 40px;
+            z-index: 2; 
+            height: 100%; /* Garante altura total para flex funcionar */
+        }
+
+        .waiting-message {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            position: relative;
+            background: linear-gradient(to bottom, transparent, rgba(0,0,0,0.5)); 
+        }
+
+        .waiting-title {
+            font-size: 2rem;
+            font-weight: 900;
+            font-style: italic;
+            color: #fff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 15px;
+            text-shadow: 3px 3px 0px var(--color-secondary);
+            z-index: 5;
+        }
+
+        .waiting-subtitle {
+            font-size: 1rem;
+            color: var(--color-primary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.9;
+            margin-top: 0;
+            z-index: 5;
+            animation: text-flicker 3s infinite;
+        }
+
+        @keyframes text-flicker {
+            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 0.9; }
+            20%, 24%, 55% { opacity: 0.4; }
+        }
+
+        /* Layout Flexível para o Conteúdo do Quiz */
+        .quiz-content {
+            display: none;
+            animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            height: 100%; /* Ocupa toda a altura do painel */
+            flex-direction: column;
+        }
+
+        .quiz-panel.active .quiz-content { display: flex; }
+        .quiz-panel.active .waiting-message { display: none; }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .quiz-header {
+            margin-bottom: 15px;
+            text-align: center;
+            flex-shrink: 0; /* Não encolhe */
+        }
+
+        .quiz-timer-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            margin-bottom: 15px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .quiz-timer-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--color-primary), var(--color-secondary));
+            box-shadow: 0 0 10px var(--color-primary);
+            transition: width 0.1s linear;
+        }
+
+        .quiz-question {
+            font-size: 1.2rem; 
+            margin-bottom: 15px;
+            line-height: 1.3;
+            font-weight: 600;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            
+            /* Flexibilidade */
+            flex-shrink: 0; /* Tenta manter o tamanho, mas ajustamos a fonte via JS */
+            display: flex;
+            align-items: center;
+            /* justify-content: center; removido para alinhar texto longo melhor */
+            min-height: 50px;
+        }
+
+        .quiz-options {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            flex: 1; /* Ocupa o espaço restante */
+            justify-content: center; /* Centraliza verticalmente se sobrar espaço */
+            min-height: 0; /* Permite encolher abaixo do conteúdo se necessário (com overflow se precisasse) */
+        }
+
+        .quiz-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 12px;
+            text-align: left;
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: flex-start; /* Alinha ícone no topo para texto multi-linhas */
+            line-height: 1.3;
+        }
+
+        .quiz-btn::before {
+            content: '';
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.2);
+            margin-right: 10px;
+            margin-top: 5px; /* Ajuste ótico */
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .quiz-btn:hover {
+            background: rgba(0, 255, 255, 0.05);
+            border-color: var(--color-primary);
+            transform: translateX(5px);
+        }
+
+        .quiz-btn:hover::before {
+            background: var(--color-primary);
+            box-shadow: 0 0 8px var(--color-primary);
+        }
+
+        .quiz-btn.correct { background: rgba(0, 255, 0, 0.15); border-color: #00ff00; }
+        .quiz-btn.incorrect { background: rgba(255, 0, 0, 0.15); border-color: #ff0000; }
+
+        /* Game Over Screen */
+        .game-over-stats {
+            display: flex;
+            gap: 30px;
+            margin: 30px 0;
+        }
+        
+        .btn-primary {
+            background: var(--color-secondary);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 0 20px rgba(255, 0, 128, 0.4);
+            transition: transform 0.2s;
+        }
+        
+        .btn-primary:hover { transform: scale(1.05); }
+
+        /* Responsividade */
+        @media (max-width: 1024px) {
+            .game-container { flex-direction: column; }
+            .table-area { flex: 2; }
+            .sidebar-area { 
+                width: 100%; 
+                height: 45%; /* Aumentado levemente */
+                border-left: none; 
+                border-top: 1px solid rgba(255, 255, 255, 0.1);
+                flex: 1;
+            }
+            .quiz-panel { padding: 20px; }
+            .quiz-question { font-size: 1rem; margin-bottom: 10px; }
+            .quiz-btn { padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="loading-spinner"></div>
+        <h2 style="color: var(--color-primary); text-transform: uppercase; letter-spacing: 2px;">Gerando Desafios com IA...</h2>
+        <p style="color: #aaa;">Consultando o Gemini...</p>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="screen">
+        <h1 class="game-title">Sinuca das Competências</h1>
+        
+        <p style="color: var(--color-primary); margin-bottom: 10px; font-size: 0.9rem;">✨ Powered by Gemini AI</p>
+
+        <p style="color: #aaa; margin-bottom: 15px;">Escolha uma competência para dominar</p>
+        
+        <div class="skills-grid">
+            <button class="skill-btn" onclick="game.initStart('redacao')">
+                <div class="skill-icon">📝</div><span>Redação Oficial</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('proficiencia')">
+                <div class="skill-icon">💻</div><span>Proficiência Digital</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('juridico')">
+                <div class="skill-icon">⚖️</div><span>Ordenamento Jurídico</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('conciliacao')">
+                <div class="skill-icon">🤝</div><span>Conciliação e Mediação</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('calculos')">
+                <div class="skill-icon">🔢</div><span>Cálculos Trabalhistas</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('execucao')">
+                <div class="skill-icon">🔨</div><span>Execução Trabalhista</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('documentacao')">
+                <div class="skill-icon">📂</div><span>Organização de Doc.</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('comunicacao')">
+                <div class="skill-icon">📢</div><span>Comunicação Estratégica</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('processos')">
+                <div class="skill-icon">⚙️</div><span>Gestão de Processos</span>
+            </button>
+            <button class="skill-btn" onclick="game.initStart('lideranca')">
+                <div class="skill-icon">👑</div><span>Liderança</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="gameScreen" class="screen hidden">
+        <div class="game-container">
+            <!-- Área da Mesa (Esquerda) -->
+            <div class="table-area" id="tableContainer">
+                <div class="game-ui-overlay">
+                    <div class="stat-box">
+                        <div class="stat-label">Tempo</div>
+                        <div id="timerDisplay" class="stat-value">3:00</div>
+                    </div>
+                    <div class="stat-box" style="border-color: var(--color-secondary);">
+                        <div class="stat-label">Pontos</div>
+                        <div id="scoreDisplay" class="stat-value">0</div>
+                    </div>
+                </div>
+
+                <canvas id="gameCanvas"></canvas>
+
+                <div class="controls-hint">
+                    🖱️ <strong>Arraste e Solte:</strong> Clique na bola branca e puxe para trás.
+                </div>
+            </div>
+
+            <!-- Área do Quiz (Direita) -->
+            <div class="sidebar-area">
+                <div id="quizPanel" class="quiz-panel">
+                    
+                    <!-- ESTADO DE ESPERA SIMPLIFICADO -->
+                    <div class="waiting-message">
+                        <div class="waiting-title">PRONTO?</div>
+                        <div class="waiting-subtitle">ACERTE A BOLA PARA JOGAR</div>
+                    </div>
+
+                    <!-- CONTEÚDO DO QUIZ -->
+                    <div class="quiz-content">
+                        <div class="quiz-header">
+                            <h3 style="color: var(--color-primary); margin: 0;">Pergunta Ativa!</h3>
+                            <p style="font-size: 0.8rem; color: #888; margin: 5px 0;">Responda antes que a bola caia!</p>
+                        </div>
+                        
+                        <div class="quiz-timer-container">
+                            <div id="quizTimerBar" class="quiz-timer-bar"></div>
+                        </div>
+
+                        <div id="quizQuestion" class="quiz-question">Carregando...</div>
+                        <div id="quizOptions" class="quiz-options">
+                            <!-- Options -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="screen hidden">
+        <h1 class="game-title" style="color: var(--color-secondary); text-shadow: 0 0 20px var(--color-secondary);">Fim de Jogo</h1>
+        
+        <div class="game-over-stats">
+            <div class="stat-box">
+                <div class="stat-label">Pontuação Final</div>
+                <div id="finalScore" class="stat-value">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Acertos</div>
+                <div id="finalCorrect" class="stat-value">0</div>
+            </div>
+        </div>
+
+        <button class="btn-primary" onclick="game.reset()">Jogar Novamente</button>
+    </div>
+
+    <script>
+        const apiKey = ""; // The environment will provide the key
+
+        // BANCO DE DADOS EXPANDIDO (5 Perguntas Fixas por Skill para evitar repetição inicial)
+        const gameData = {
+            "skills": {
+                "redacao": {
+                    "name": "Redação Oficial",
+                    "desc": "Elabora textos oficiais claros e objetivos.",
+                    "color": "#00ffff",
+                    "questions": [
+                        { "q": "Qual é a finalidade principal da Redação Oficial?", "opts": ["Expressar opinião pessoal", "Comunicar com impessoalidade e clareza", "Usar linguagem literária", "Ser informal"], "c": 1 },
+                        { "q": "O que caracteriza o Princípio da Impessoalidade?", "opts": ["Assinar com apelido", "Tratar de interesses públicos, não pessoais", "Usar primeira pessoa do singular", "Ser subjetivo"], "c": 1 },
+                        { "q": "Qual o pronome de tratamento para Juízes?", "opts": ["Vossa Excelência", "Vossa Senhoria", "Vossa Majestade", "Você"], "c": 0 },
+                        { "q": "O que é concisão na Redação Oficial?", "opts": ["Escrever textos longos", "Transmitir o máximo de informação com o mínimo de palavras", "Usar palavras difíceis", "Repetir ideias"], "c": 1 },
+                        { "q": "O padrão culto da língua deve ser:", "opts": ["Ignorado", "Observado com rigor", "Substituído por gírias", "Usado apenas em e-mails"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "proficiencia": {
+                    "name": "Proficiência Digital",
+                    "desc": "Uso eficiente de ferramentas digitais.",
+                    "color": "#ff0080",
+                    "questions": [
+                        { "q": "O que é Computação em Nuvem?", "opts": ["Usar disquetes", "Armazenar dados em servidores remotos", "Computador que voa", "Apenas para e-mails"], "c": 1 },
+                        { "q": "Qual ferramenta é usada para reuniões virtuais?", "opts": ["Excel", "Photoshop", "Google Meet / Zoom", "Notepad"], "c": 2 },
+                        { "q": "O que significa a sigla PDF?", "opts": ["Portable Document Format", "Personal Data File", "Public Domain File", "Print Document Fast"], "c": 0 },
+                        { "q": "O que é phishing?", "opts": ["Uma técnica de pesca", "Um software de edição", "Uma tentativa fraudulenta de obter dados", "Um tipo de vírus antigo"], "c": 2 },
+                        { "q": "Qual a função do 'backup'?", "opts": ["Acelerar o computador", "Cópia de segurança de dados", "Limpar a tela", "Formatar o disco"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "juridico": {
+                    "name": "Ordenamento Jurídico",
+                    "desc": "Compreensão de leis e processos.",
+                    "color": "#00ff00",
+                    "questions": [
+                        { "q": "O que é Jurisprudência?", "opts": ["Uma lei nova", "Conjunto de decisões dos tribunais", "A opinião de um advogado", "Um tipo de contrato"], "c": 1 },
+                        { "q": "Qual é a lei suprema do Brasil?", "opts": ["Código Civil", "CLT", "Constituição Federal", "Código Penal"], "c": 2 },
+                        { "q": "O que é o Princípio do Contraditório?", "opts": ["Sempre negar tudo", "Direito de resposta e defesa", "Proibição de falar", "Apenas o juiz fala"], "c": 1 },
+                        { "q": "O que são prazos processuais?", "opts": ["Sugestões de tempo", "Períodos legais para realizar atos", "Férias forenses", "Tempo de café"], "c": 1 },
+                        { "q": "O que é 'trânsito em julgado'?", "opts": ["Congestionamento no tribunal", "Decisão da qual não cabe mais recurso", "Início do processo", "Pausa para almoço"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "conciliacao": {
+                    "name": "Conciliação e Mediação",
+                    "desc": "Resolução de conflitos.",
+                    "color": "#ffff00",
+                    "questions": [
+                        { "q": "Qual o objetivo da mediação?", "opts": ["Vencer o oponente", "Facilitar o diálogo e acordo", "Julgar quem está errado", "Ignorar o problema"], "c": 1 },
+                        { "q": "O mediador deve ser:", "opts": ["Parcial", "Imparcial e neutro", "Amigo de uma das partes", "O juiz do caso"], "c": 1 },
+                        { "q": "O que é 'Rapport' na mediação?", "opts": ["Um relatório final", "Criar conexão e empatia", "Uma multa", "O encerramento"], "c": 1 },
+                        { "q": "A conciliação é mais indicada quando:", "opts": ["Não há vínculo anterior entre as partes", "As partes são familiares", "O conflito é muito complexo", "Ninguém quer conversar"], "c": 0 },
+                        { "q": "O acordo firmado em mediação tem força de:", "opts": ["Promessa verbal", "Título executivo judicial", "Opinião", "Sugestão"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "calculos": {
+                    "name": "Cálculos Trabalhistas",
+                    "desc": "Cálculos de verbas e direitos.",
+                    "color": "#ff8000",
+                    "questions": [
+                        { "q": "O que compõe as verbas rescisórias?", "opts": ["Apenas salário", "Férias, 13º, Saldo Salário, etc", "Bônus de natal", "Vale transporte futuro"], "c": 1 },
+                        { "q": "O FGTS é depositado por quem?", "opts": ["Empregado", "Empregador", "Governo", "Sindicato"], "c": 1 },
+                        { "q": "Qual a base de cálculo do 13º salário?", "opts": ["Salário mínimo", "Remuneração integral de dezembro", "Metade do salário", "Valor fixo"], "c": 1 },
+                        { "q": "O que é adicional noturno?", "opts": ["Trabalho extra de dia", "Acréscimo para trabalho à noite", "Bônus de férias", "Pagamento de almoço"], "c": 1 },
+                        { "q": "Horas extras geralmente têm acréscimo mínimo de:", "opts": ["10%", "20%", "50%", "100%"], "c": 2 }
+                    ],
+                    "availableIndices": []
+                },
+                "execucao": {
+                    "name": "Execução Trabalhista",
+                    "desc": "Garantia do pagamento da dívida.",
+                    "color": "#8000ff",
+                    "questions": [
+                        { "q": "O que é penhora?", "opts": ["Venda de bens", "Apreensão judicial de bens", "Doação de bens", "Perda de bens por roubo"], "c": 1 },
+                        { "q": "Qual sistema busca ativos financeiros?", "opts": ["Instagram", "SISBAJUD", "Google", "Facebook"], "c": 1 },
+                        { "q": "Quem é o executado?", "opts": ["Quem cobra a dívida", "Quem deve pagar a dívida", "O juiz", "O advogado"], "c": 1 },
+                        { "q": "O que é hasta pública?", "opts": ["Leilão judicial de bens", "Festa no tribunal", "Reunião de juízes", "Protesto na rua"], "c": 0 },
+                        { "q": "A desconsideração da personalidade jurídica atinge:", "opts": ["Os sócios", "Apenas a empresa", "Os clientes", "O governo"], "c": 0 }
+                    ],
+                    "availableIndices": []
+                },
+                "documentacao": {
+                    "name": "Organização de Documentação",
+                    "desc": "Gestão de arquivos e registros.",
+                    "color": "#ff0000",
+                    "questions": [
+                        { "q": "O que é arquivamento digital?", "opts": ["Imprimir tudo", "Guardar arquivos em meio eletrônico", "Jogar fora", "Escanear e deletar"], "c": 1 },
+                        { "q": "Por que classificar documentos?", "opts": ["Para dificultar o acesso", "Para facilitar a recuperação", "Para ocupar espaço", "É desnecessário"], "c": 1 },
+                        { "q": "O que é uma Portaria?", "opts": ["A entrada do prédio", "Ato administrativo normativo", "Um tipo de e-mail", "Um memorando pessoal"], "c": 1 },
+                        { "q": "A tabela de temporalidade define:", "opts": ["Horário de almoço", "Prazo de guarda dos documentos", "Data de férias", "Tempo de reunião"], "c": 1 },
+                        { "q": "O que é digitalização?", "opts": ["Escrever no computador", "Converter documento físico para digital", "Tirar foto", "Enviar fax"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "comunicacao": {
+                    "name": "Comunicação Estratégica",
+                    "desc": "Comunicação interna e externa eficaz.",
+                    "color": "#0000ff",
+                    "questions": [
+                        { "q": "Qual o foco da comunicação interna?", "opts": ["Falar com clientes", "Alinhar a equipe e cultura", "Vender produtos", "Esconder informações"], "c": 1 },
+                        { "q": "O que evitar em comunicados oficiais?", "opts": ["Clareza", "Ambiguidade e erros", "Objetividade", "Verdade"], "c": 1 },
+                        { "q": "Canais oficiais incluem:", "opts": ["Rádio pirata", "Intranet e E-mail Institucional", "Fofoca", "Bilhetes anônimos"], "c": 1 },
+                        { "q": "O que é público-alvo?", "opts": ["Quem fala", "Para quem a mensagem é dirigida", "O concorrente", "O chefe"], "c": 1 },
+                        { "q": "O 'tom de voz' institucional deve ser:", "opts": ["Agressivo", "Coerente com a identidade do órgão", "Irônico", "Depressivo"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "processos": {
+                    "name": "Gestão de Processos",
+                    "desc": "Melhoria de fluxos de trabalho.",
+                    "color": "#bfff00",
+                    "questions": [
+                        { "q": "O que é um Fluxograma?", "opts": ["Um gráfico de pizza", "Representação visual de um processo", "Uma planilha de custos", "Um texto longo"], "c": 1 },
+                        { "q": "Qual o objetivo de otimizar processos?", "opts": ["Aumentar burocracia", "Reduzir eficiência", "Melhorar eficiência e reduzir custos", "Criar confusão"], "c": 2 },
+                        { "q": "O que é gargalo (bottleneck)?", "opts": ["A parte mais rápida", "Ponto que limita o desempenho", "O início do processo", "O fim do processo"], "c": 1 },
+                        { "q": "PDCA significa:", "opts": ["Plan, Do, Check, Act", "Para, Deita, Corre, Anda", "Processo De Controle Alto", "Planejar Deixar Como Antes"], "c": 0 },
+                        { "q": "KPIs são:", "opts": ["Nomes de funcionários", "Indicadores-chave de desempenho", "Tipos de software", "Arquivos PDF"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                },
+                "lideranca": {
+                    "name": "Liderança",
+                    "desc": "Gestão e inspiração de pessoas.",
+                    "color": "#008080",
+                    "questions": [
+                        { "q": "Um líder democrático:", "opts": ["Decide tudo sozinho", "Envolve a equipe na decisão", "Não decide nada", "É autoritário"], "c": 1 },
+                        { "q": "O que é Feedback Construtivo?", "opts": ["Elogiar sempre", "Criticar a pessoa", "Orientar para melhoria de desempenho", "Ignorar erros"], "c": 2 },
+                        { "q": "Como motivar a equipe?", "opts": ["Ameaças", "Reconhecimento e propósito", "Salário baixo", "Isolamento"], "c": 1 },
+                        { "q": "Delegação eficaz requer:", "opts": ["Abandonar a tarefa", "Confiança e acompanhamento", "Fazer tudo sozinho", "Culpar os outros"], "c": 1 },
+                        { "q": "Inteligência emocional ajuda o líder a:", "opts": ["Gritar mais alto", "Gerenciar suas emoções e as dos outros", "Ser frio e calculista", "Ignorar problemas"], "c": 1 }
+                    ],
+                    "availableIndices": []
+                }
+            }
+        };
+
+        // --- GEMINI AI INTEGRATION ---
+        const gemini = {
+            generateQuestions: async (skillKey, skillName) => {
+                const skillDesc = gameData.skills[skillKey].desc;
+                
+                const prompt = `
+                    Atue como um especialista em treinamento corporativo e jurídico.
+                    Crie 12 perguntas de múltipla escolha DESAFIADORAS e VARIADAS sobre a competência: "${skillName}".
+                    
+                    IMPORTANTE: As perguntas devem ser baseadas ESTRITAMENTE na descrição técnica abaixo.
+                    Evite perguntas que já são óbvias. Use cenários práticos se possível.
+                    
+                    Descrição da Competência: "${skillDesc}"
+                    
+                    Formato estrito JSON (Array de objetos).
+                    Estrutura:
+                    {
+                        "q": "Texto da pergunta",
+                        "opts": ["Opção A", "Opção B", "Opção C", "Opção D"],
+                        "c": índice_da_correta (0-3)
+                    }
+                    Idioma: Português do Brasil.
+                `;
+
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: {
+                                responseMimeType: "application/json"
+                            }
+                        })
+                    });
+
+                    if (!response.ok) throw new Error('API Error');
+                    
+                    const data = await response.json();
+                    const text = data.candidates[0].content.parts[0].text;
+                    const questions = JSON.parse(text);
+                    
+                    if (Array.isArray(questions) && questions.length > 0) {
+                        // Adiciona novas perguntas ao pool existente em vez de substituir
+                        // Isso mistura as hardcoded com as da IA
+                        gameData.skills[skillKey].questions = [
+                            ...gameData.skills[skillKey].questions, 
+                            ...questions
+                        ];
+                        
+                        // Reset disponível indices para o novo tamanho total
+                        gameData.skills[skillKey].availableIndices = gameData.skills[skillKey].questions.map((_, i) => i);
+                        
+                        console.log(`AI carregou ${questions.length} novas perguntas para ${skillName}`);
+                        return true;
+                    }
+                    return false;
+                } catch (e) {
+                    console.error("Gemini API Error:", e);
+                    return false; 
+                }
+            }
+        };
+
+        // --- ENGINE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const FRICTION = 0.985;
+        const STOP_THRESHOLD = 0.1;
+        const BALL_RADIUS = 15;
+        const MAX_POWER = 30;
+        const POCKET_RADIUS = 35;
+
+        const state = {
+            balls: [],
+            particles: [],
+            whiteBall: null,
+            isDragging: false,
+            dragStartX: 0,
+            dragStartY: 0,
+            dragCurrentX: 0,
+            dragCurrentY: 0,
+            canShoot: true,
+            score: 0,
+            timeLeft: 180,
+            currentSkill: null,
+            activeQuizBall: null,
+            correctAnswers: 0,
+            gameInterval: null,
+            width: 0,
+            height: 0,
+            aiMode: false,
+            globalUsedQuestions: new Set() // Histórico global de textos de perguntas para evitar repetição
+        };
+
+        // --- CLASSES ---
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 5 + 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.life = 1.0;
+                this.decay = Math.random() * 0.03 + 0.02;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        class Ball {
+            constructor(x, y, color, skill = null, isWhite = false) {
+                this.x = x; this.y = y;
+                this.color = color;
+                this.skill = skill;
+                this.radius = BALL_RADIUS;
+                this.isWhite = isWhite;
+                this.inPocket = false;
+                this.avoidPockets = false;
+                this.homingToPocket = null;
+                this.quizStartY = 0;
+
+                if (isWhite) {
+                    this.vx = 0; this.vy = 0;
+                } else {
+                    this.vx = (Math.random() - 0.5) * 1.5; 
+                    this.vy = Math.random() * 1.5 + 0.8;   
+                }
+            }
+
+            update() {
+                if (this.inPocket) return;
+
+                // Homing Logic
+                if (this.homingToPocket) {
+                    const dx = this.homingToPocket.x - this.x;
+                    const dy = this.homingToPocket.y - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 5) {
+                        this.x += (dx/dist) * 20; 
+                        this.y += (dy/dist) * 20;
+                    } else {
+                        this.inPocket = true; 
+                        for(let i=0; i<10; i++) state.particles.push(new Particle(this.x, this.y, this.color));
+                    }
+                    return; 
+                }
+
+                // Physics
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.isWhite) {
+                    this.vx *= FRICTION;
+                    this.vy *= FRICTION;
+                    if (Math.abs(this.vx) < STOP_THRESHOLD) this.vx = 0;
+                    if (Math.abs(this.vy) < STOP_THRESHOLD) this.vy = 0;
+                } else {
+                    if (this.avoidPockets) {
+                         this.vy += 0.1; 
+                    }
+                }
+                
+                if (this.y - this.radius > state.height) {
+                    this.inPocket = true; 
+                }
+            }
+
+            draw(ctx) {
+                if (this.inPocket) return;
+                
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                
+                if (this === state.activeQuizBall) {
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI*2);
+                    ctx.stroke();
+                    
+                    if (this.y > state.height * 0.8) {
+                        ctx.strokeStyle = '#ff0000';
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+
+                const grad = ctx.createRadialGradient(this.x - 5, this.y - 5, 2, this.x, this.y, this.radius);
+                grad.addColorStop(0, "rgba(255,255,255,0.8)");
+                grad.addColorStop(1, "rgba(255,255,255,0)");
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function getPockets() {
+            const w = state.width;
+            const h = state.height;
+            const offset = 25; 
+            return [
+                {x: -offset, y: 0}, {x: -offset, y: h/2}, {x: -offset, y: h},
+                {x: w+offset, y: 0}, {x: w+offset, y: h/2}, {x: w+offset, y: h}
+            ];
+        }
+        
+        function isNearPocket(x, y) {
+            const pockets = getPockets();
+            return pockets.some(p => Math.hypot(x - p.x, y - p.y) < POCKET_RADIUS + 20);
+        }
+
+        function resolveWallCollisions(b) {
+            if (b.inPocket || b.homingToPocket) return;
+            
+            if (b.isWhite && isNearPocket(b.x, b.y)) return;
+
+            if (b.x - b.radius < 0) { b.x = b.radius; b.vx *= -1; }
+            if (b.x + b.radius > state.width) { b.x = state.width - b.radius; b.vx *= -1; }
+            
+            if (b.isWhite) {
+                if (b.y - b.radius < 0) { b.y = b.radius; b.vy *= -1; }
+            } else {
+                if (b.y > 0 && b.y - b.radius < 0 && b.vy < 0) {
+                    b.y = b.radius; b.vy *= -1;
+                }
+            }
+            
+            if (b.isWhite) {
+                 if (b.y + b.radius > state.height) { b.y = state.height - b.radius; b.vy *= -1; }
+            }
+        }
+        
+        function checkPocketCollisions() {
+            const pockets = getPockets();
+            if (state.whiteBall && !state.isDragging) {
+                for (let p of pockets) {
+                    if (Math.hypot(state.whiteBall.x - p.x, state.whiteBall.y - p.y) < POCKET_RADIUS) {
+                        state.whiteBall.vx = 0; state.whiteBall.vy = 0;
+                        state.whiteBall.x = state.width / 2;
+                        state.whiteBall.y = state.height - 150;
+                        state.canShoot = true;
+                        state.score = Math.max(0, state.score - 50);
+                        document.getElementById('scoreDisplay').textContent = state.score;
+                        for(let i=0; i<10; i++) state.particles.push(new Particle(p.x, p.y, '#fff'));
+                        return; 
+                    }
+                }
+            }
+        }
+
+        function checkBallCollisions() {
+            const activeBalls = state.balls.filter(b => !b.inPocket && b !== state.activeQuizBall);
+            for (let i = 0; i < activeBalls.length; i++) {
+                for (let j = i + 1; j < activeBalls.length; j++) {
+                    const b1 = activeBalls[i];
+                    const b2 = activeBalls[j];
+                    const dx = b2.x - b1.x;
+                    const dy = b2.y - b1.y;
+                    const dist = Math.hypot(dx, dy);
+
+                    if (dist < b1.radius + b2.radius) {
+                        const angle = Math.atan2(dy, dx);
+                        const overlap = (b1.radius + b2.radius - dist) / 2;
+                        const tx = Math.cos(angle) * overlap;
+                        const ty = Math.sin(angle) * overlap;
+                        b1.x -= tx; b1.y -= ty;
+                        b2.x += tx; b2.y += ty;
+
+                        const sin = Math.sin(angle), cos = Math.cos(angle);
+                        const v1 = { x: b1.vx * cos + b1.vy * sin, y: b1.vy * cos - b1.vx * sin };
+                        const v2 = { x: b2.vx * cos + b2.vy * sin, y: b2.vy * cos - b2.vx * sin };
+                        const temp = v1.x; v1.x = v2.x; v2.x = temp;
+                        b1.vx = v1.x * cos - v1.y * sin; b1.vy = v1.y * cos + v1.x * sin;
+                        b2.vx = v2.x * cos - v2.y * sin; b2.vy = v2.y * cos + v2.x * sin;
+                        b1.vx *= 0.95; b1.vy *= 0.95; b2.vx *= 0.95; b2.vy *= 0.95;
+                    }
+                }
+            }
+
+            if (!state.whiteBall) return;
+            const white = state.whiteBall;
+            for (let b of activeBalls) {
+                const dx = b.x - white.x;
+                const dy = b.y - white.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < white.radius + b.radius) {
+                    for(let i=0; i<10; i++) state.particles.push(new Particle(b.x, b.y, b.color));
+                    const angle = Math.atan2(dy, dx);
+                    const overlap = (white.radius + b.radius - dist) / 2;
+                    white.x -= Math.cos(angle) * overlap;
+                    white.y -= Math.sin(angle) * overlap;
+                    b.x += Math.cos(angle) * overlap;
+                    b.y += Math.sin(angle) * overlap;
+                    
+                    const ax = (Math.cos(angle)) * 5; 
+                    const ay = (Math.sin(angle)) * 5;
+                    white.vx -= ax; white.vy -= ay;
+                    b.vx += ax; b.vy += ay;
+                    white.vx *= 0.5; white.vy *= 0.5;
+
+                    if (!state.activeQuizBall) {
+                        quiz.start(b);
+                    }
+                }
+            }
+        }
+
+        window.addEventListener('mousedown', e => {
+            if (!state.whiteBall || !state.canShoot || state.activeQuizBall) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            if (Math.hypot(mouseX - state.whiteBall.x, mouseY - state.whiteBall.y) < BALL_RADIUS * 3) {
+                state.isDragging = true;
+                state.dragStartX = state.whiteBall.x;
+                state.dragStartY = state.whiteBall.y;
+                state.dragCurrentX = mouseX;
+                state.dragCurrentY = mouseY;
+            }
+        });
+
+        window.addEventListener('mousemove', e => {
+            if (state.isDragging && state.whiteBall) {
+                const rect = canvas.getBoundingClientRect();
+                state.dragCurrentX = e.clientX - rect.left;
+                state.dragCurrentY = e.clientY - rect.top;
+            }
+        });
+
+        window.addEventListener('mouseup', e => {
+            if (state.isDragging && state.whiteBall) {
+                state.isDragging = false;
+                const dx = state.dragStartX - state.dragCurrentX; 
+                const dy = state.dragStartY - state.dragCurrentY;
+                const mag = Math.min(Math.hypot(dx, dy) * 0.15, MAX_POWER);
+                if (mag > 1) {
+                    const angle = Math.atan2(dy, dx);
+                    state.whiteBall.vx = Math.cos(angle) * mag;
+                    state.whiteBall.vy = Math.sin(angle) * mag;
+                    state.canShoot = false;
+                }
+            }
+        });
+
+        function resize() {
+            const container = document.getElementById('tableContainer');
+            if (container) {
+                canvas.width = container.clientWidth;
+                canvas.height = container.clientHeight;
+                state.width = canvas.width;
+                state.height = canvas.height;
+                
+                if (state.whiteBall && state.canShoot) {
+                    state.whiteBall.x = state.width / 2;
+                    state.whiteBall.y = state.height - 100;
+                }
+            }
+        }
+        window.addEventListener('resize', resize);
+
+        const game = {
+            initStart: async (skillId) => {
+                document.getElementById('loadingOverlay').classList.add('active');
+                const skillName = gameData.skills[skillId].name;
+                
+                const success = await gemini.generateQuestions(skillId, skillName);
+                
+                document.getElementById('loadingOverlay').classList.remove('active');
+                game.start(skillId);
+            },
+            start: (skillId) => {
+                document.getElementById('startScreen').classList.add('hidden');
+                document.getElementById('gameScreen').classList.remove('hidden');
+                document.getElementById('gameOverScreen').classList.add('hidden');
+                
+                setTimeout(() => {
+                    resize();
+                    state.currentSkill = skillId;
+                    state.score = 0;
+                    state.correctAnswers = 0;
+                    state.timeLeft = 180;
+                    state.balls = [];
+                    state.activeQuizBall = null;
+                    state.canShoot = true;
+                    state.globalUsedQuestions.clear(); 
+                    
+                    state.whiteBall = new Ball(state.width/2, state.height - 150, '#ffffff', null, true);
+                    for(let i=0; i<5; i++) game.spawnBall();
+                    
+                    game.timerLoop();
+                    game.loop();
+                }, 100);
+            },
+            spawnBall: () => {
+                if (state.balls.filter(b => !b.inPocket).length > 12) return;
+                
+                // LÓGICA TÉCNICA: A pergunta continua sendo sobre a competência escolhida
+                const skillKey = state.currentSkill; 
+                
+                // LÓGICA VISUAL: A cor agora é sorteada entre todas as cores disponíveis no jogo
+                const allSkills = Object.keys(gameData.skills);
+                const randomColorKey = allSkills[Math.floor(Math.random() * allSkills.length)];
+                const color = gameData.skills[randomColorKey].color;
+                
+                const randomX = Math.random() * (state.width - 60) + 30;
+                state.balls.push(new Ball(randomX, -50, color, skillKey, false));
+            },
+            resetWhiteBall: () => {
+                state.canShoot = true;
+                state.whiteBall.vx = 0; 
+                state.whiteBall.vy = 0;
+                state.whiteBall.x = state.width / 2;
+                state.whiteBall.y = state.height - 150;
+            },
+            loop: () => {
+                ctx.clearRect(0, 0, state.width, state.height);
+
+                if (Math.random() < 0.01) game.spawnBall();
+
+                ctx.beginPath();
+                ctx.moveTo(0, 0); ctx.lineTo(0, state.height);
+                ctx.moveTo(state.width, 0); ctx.lineTo(state.width, state.height);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'; 
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                const pockets = getPockets();
+                pockets.forEach(p => {
+                    ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI*2);
+                    ctx.fillStyle = '#000'; ctx.fill();
+                    ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.stroke();
+                });
+
+                [state.whiteBall, ...state.balls].forEach(b => { if (b) b.update(); });
+                
+                checkPocketCollisions();
+
+                if(state.whiteBall) resolveWallCollisions(state.whiteBall);
+                state.balls.forEach(b => resolveWallCollisions(b));
+
+                checkBallCollisions();
+
+                [state.whiteBall, ...state.balls].forEach(b => { if (b) b.draw(ctx); });
+                state.balls = state.balls.filter(b => !b.inPocket);
+
+                if (state.activeQuizBall) {
+                    const b = state.activeQuizBall;
+                    if (!b.quizTime) b.quizTime = 0;
+                    b.quizTime += 1;
+                    
+                    let pct = Math.max(0, (1 - (b.y / state.height)) * 100);
+                    
+                    const bar = document.getElementById('quizTimerBar');
+                    if (bar) {
+                        bar.style.width = `${pct}%`;
+                        bar.style.background = pct < 20 ? '#ff0000' : 'linear-gradient(90deg, var(--color-primary), var(--color-secondary))';
+                    }
+                }
+                
+                if (state.activeQuizBall && state.activeQuizBall.inPocket && !state.activeQuizBall.homingToPocket) {
+                     quiz.answer(-1, 0, null); 
+                }
+
+                if (!state.activeQuizBall && state.whiteBall && Math.abs(state.whiteBall.vx) < 0.1 && Math.abs(state.whiteBall.vy) < 0.1 && !state.canShoot) {
+                    game.resetWhiteBall();
+                }
+
+                state.particles = state.particles.filter(p => p.life > 0);
+                state.particles.forEach(p => { p.update(); p.draw(ctx); });
+
+                if (state.isDragging && state.whiteBall) {
+                    const dx = state.whiteBall.x - state.dragCurrentX;
+                    const dy = state.whiteBall.y - state.dragCurrentY;
+                    const angle = Math.atan2(dy, dx);
+                    
+                    ctx.beginPath(); ctx.moveTo(state.whiteBall.x, state.whiteBall.y);
+                    ctx.lineTo(state.dragCurrentX, state.dragCurrentY);
+                    ctx.strokeStyle = `hsl(${Math.min(Math.hypot(dx,dy), 200)}, 100%, 50%)`;
+                    ctx.lineWidth = 3; ctx.stroke();
+
+                    ctx.beginPath(); ctx.setLineDash([5, 5]);
+                    ctx.moveTo(state.whiteBall.x, state.whiteBall.y);
+                    ctx.lineTo(state.whiteBall.x + Math.cos(angle) * 400, state.whiteBall.y + Math.sin(angle) * 400);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+                }
+
+                if (state.timeLeft > 0) requestAnimationFrame(game.loop);
+            },
+            timerLoop: () => {
+                if (state.gameInterval) clearInterval(state.gameInterval);
+                state.gameInterval = setInterval(() => {
+                    state.timeLeft--;
+                    const m = Math.floor(state.timeLeft / 60);
+                    const s = state.timeLeft % 60;
+                    document.getElementById('timerDisplay').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+                    if (state.timeLeft <= 0) game.end();
+                }, 1000);
+            },
+            end: () => {
+                clearInterval(state.gameInterval);
+                document.getElementById('gameScreen').classList.add('hidden');
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+                document.getElementById('finalScore').textContent = state.score;
+                document.getElementById('finalCorrect').textContent = state.correctAnswers;
+            },
+            reset: () => {
+                document.getElementById('gameOverScreen').classList.add('hidden');
+                document.getElementById('startScreen').classList.remove('hidden');
+            }
+        };
+
+        const quiz = {
+            start: (ball) => {
+                state.activeQuizBall = ball;
+                ball.quizTime = 0;
+                ball.quizStartY = ball.y; 
+                
+                const panel = document.getElementById('quizPanel');
+                panel.classList.add('active');
+                
+                const skillObj = gameData.skills[ball.skill];
+                const questions = skillObj.questions;
+
+                if (!skillObj.availableIndices || skillObj.availableIndices.length === 0) {
+                     skillObj.availableIndices = questions.map((_, i) => i);
+                }
+
+                // Lógica de Não Repetição Global na Sessão
+                let questionIndex = -1;
+                let foundUnique = false;
+                let tempIndices = [...skillObj.availableIndices];
+                
+                while(tempIndices.length > 0) {
+                    const randIndex = Math.floor(Math.random() * tempIndices.length);
+                    const potentialQIndex = tempIndices[randIndex];
+                    const q = questions[potentialQIndex];
+                    
+                    if (!state.globalUsedQuestions.has(q.q)) {
+                        questionIndex = potentialQIndex;
+                        foundUnique = true;
+                        
+                        const realIndexInAvailable = skillObj.availableIndices.indexOf(questionIndex);
+                        if (realIndexInAvailable > -1) {
+                            skillObj.availableIndices.splice(realIndexInAvailable, 1);
+                        }
+                        break;
+                    } else {
+                        tempIndices.splice(randIndex, 1);
+                    }
+                }
+                
+                if (!foundUnique) {
+                    if (skillObj.availableIndices.length === 0) {
+                        skillObj.availableIndices = questions.map((_, i) => i);
+                    }
+                    const randIndex = Math.floor(Math.random() * skillObj.availableIndices.length);
+                    questionIndex = skillObj.availableIndices[randIndex];
+                    skillObj.availableIndices.splice(randIndex, 1);
+                }
+
+                const q = questions[questionIndex];
+                state.globalUsedQuestions.add(q.q);
+                
+                const qEl = document.getElementById('quizQuestion');
+                qEl.textContent = q.q;
+                
+                const optsContainer = document.getElementById('quizOptions');
+                optsContainer.innerHTML = '';
+
+                q.opts.forEach((opt, i) => {
+                    const btn = document.createElement('div');
+                    btn.className = 'quiz-btn';
+                    btn.textContent = opt;
+                    btn.onclick = () => quiz.answer(i, q.c, btn);
+                    optsContainer.appendChild(btn);
+                });
+
+                // CHAMA A FUNÇÃO DE AJUSTE DE LAYOUT AGORA QUE O CONTEÚDO FOI INSERIDO
+                quiz.adjustLayout(q.q, q.opts);
+            },
+            
+            // NOVA FUNÇÃO: Ajusta layout dinamicamente baseado no tamanho total do texto
+            adjustLayout: (qText, options) => {
+                const totalText = qText + options.join('');
+                const len = totalText.length;
+                
+                const qEl = document.getElementById('quizQuestion');
+                const optsContainer = document.getElementById('quizOptions');
+                const btns = document.querySelectorAll('.quiz-btn');
+                
+                // Reset para valores padrão
+                qEl.style.fontSize = '1.2rem';
+                qEl.style.marginBottom = '15px';
+                optsContainer.style.gap = '12px';
+                
+                btns.forEach(b => {
+                    b.style.padding = '12px';
+                    b.style.fontSize = '0.9rem';
+                });
+
+                // Nível 1: Texto moderadamente longo (> 300 caracteres)
+                if (len > 300) {
+                    qEl.style.fontSize = '1rem';
+                    qEl.style.marginBottom = '10px';
+                    optsContainer.style.gap = '8px';
+                    
+                    btns.forEach(b => {
+                        b.style.padding = '10px';
+                        b.style.fontSize = '0.85rem';
+                    });
+                }
+                
+                // Nível 2: Texto muito longo (> 500 caracteres)
+                if (len > 500) {
+                    qEl.style.fontSize = '0.9rem';
+                    qEl.style.marginBottom = '8px';
+                    optsContainer.style.gap = '6px';
+                    
+                    btns.forEach(b => {
+                        b.style.padding = '8px';
+                        b.style.fontSize = '0.8rem';
+                    });
+                }
+            },
+
+            answer: (selected, correct, btnElement) => {
+                const ball = state.activeQuizBall;
+                if (!ball) return; 
+
+                if (selected === correct) {
+                    if (btnElement) btnElement.classList.add('correct');
+                    state.score += 100;
+                    state.correctAnswers++;
+                    document.getElementById('scoreDisplay').textContent = state.score;
+                    
+                    const pockets = getPockets();
+                    const nearest = pockets.sort((a,b) => Math.hypot(ball.x-a.x, ball.y-a.y) - Math.hypot(ball.x-b.x, ball.y-b.y))[0];
+                    ball.homingToPocket = nearest;
+                    ball.avoidPockets = false;
+                    
+                } else {
+                    if (btnElement) btnElement.classList.add('incorrect');
+                    state.score = Math.max(0, state.score - 20);
+                    document.getElementById('scoreDisplay').textContent = state.score;
+                    
+                    ball.avoidPockets = true;
+                    ball.vx = (Math.random() - 0.5) * 20; 
+                    ball.vy = Math.abs(ball.vy) + 2; 
+                }
+
+                state.activeQuizBall = null; 
+                
+                setTimeout(() => {
+                    if(!state.activeQuizBall) { 
+                        document.getElementById('quizPanel').classList.remove('active');
+                    }
+                }, 1000);
+                
+                setTimeout(() => {
+                    if (!state.isDragging) game.resetWhiteBall();
+                }, 1500);
+            }
+        };
+    </script>
+</body>
+</html>
